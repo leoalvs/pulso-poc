@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pulso ao vivo</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23ff3b4e' d='M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: transmissão esportiva ao vivo, direta e com energia
+   IDEA: o placar de uma transmissão de corrida, com o pulso de cada atleta na tela
+   PICTURE: o vídeo grande, com medidores de pulso em cima, como gráficos de TV
+   COLOUR and TYPE: grafite profundo, vermelho-pulso, branco quente; Barlow Condensed + Inter
+   LAYOUT: barra fina no topo, palco 16:9, medidores na lateral direita (embaixo no celular) */
+:root{--bg:#0f1114;--panel:#171a1f;--line:#2a2f37;--ink:#f3f1ec;--mute:#9aa0a8;--pulse:#ff3b4e;--ok:#3ddc84;--warn:#ffb020;color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;padding:14px max(4vw,16px);max-width:calc(1240px + 8vw);margin:0 auto}
+.brand{display:flex;align-items:center;gap:12px;margin-right:auto}
+h1{margin:0;font:700 30px/1 'Barlow Condensed',sans-serif}
+.live{background:var(--pulse);color:#fff;font:700 13px/1 Inter,sans-serif;padding:6px 8px;border-radius:4px}
+.meta{display:flex;align-items:center;gap:8px;color:var(--mute);font-size:14px;white-space:nowrap}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--mute);flex:none}
+.dot.on{background:var(--ok)}.dot.wait{background:var(--warn)}.dot.off{background:var(--pulse)}
+.actions{display:flex;gap:8px;flex-wrap:wrap}
+button{font:600 15px/1 Inter,sans-serif;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+button:hover{border-color:#47505b}
+button:focus-visible,input:focus-visible{outline:3px solid var(--pulse);outline-offset:2px}
+button.primary{background:var(--pulse);border-color:var(--pulse);color:#fff}
+main{padding:0 max(4vw,16px) 32px}
+.stage{position:relative;max-width:1240px;margin:0 auto;aspect-ratio:16/9;background:#000;border-radius:14px;overflow:hidden}
+.video{position:absolute;inset:0;background:#000}
+.video iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.novideo{position:absolute;inset:0;display:grid;place-items:center;color:var(--mute);text-align:center;padding:24px}
+.novideo[hidden],.video iframe[hidden]{display:none}
+.meters{position:absolute;top:12px;right:12px;display:flex;flex-direction:column;gap:10px;pointer-events:none;width:clamp(180px,19vw,250px)}
+.meter,.empty{background:rgba(12,14,17,.84);backdrop-filter:blur(6px);border:1px solid rgba(255,255,255,.08);border-radius:12px}
+.meter{padding:10px 12px 8px;transition:opacity .3s}
+.meter.stale{opacity:.45}
+.empty{padding:12px;font-size:14px;color:var(--mute)}
+.empty[hidden]{display:none}
+.who{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.name{font-weight:600;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.src{font-size:12px;color:var(--mute);white-space:nowrap}
+.read{display:flex;align-items:center;gap:8px;margin-top:2px}
+.heart{width:26px;height:26px;fill:var(--pulse);flex:none;transform-origin:center}
+.meter.live .heart{animation:beat var(--d,1s) ease-out infinite}
+@keyframes beat{0%{transform:scale(1)}14%{transform:scale(1.28)}30%{transform:scale(1)}}
+.bpm{font:700 clamp(42px,4.6vw,60px)/.9 'Barlow Condensed',sans-serif;font-variant-numeric:tabular-nums}
+.unit{color:var(--mute);font-size:13px;align-self:flex-end;margin-bottom:6px}
+.spark{display:block;width:100%;height:30px;margin-top:4px}
+.spark path{fill:none;stroke:var(--pulse);stroke-width:1.6;vector-effect:non-scaling-stroke;stroke-linejoin:round}
+.foot{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--mute);margin-top:2px;white-space:nowrap}
+.rx{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--ok);margin-right:5px;opacity:.35;vertical-align:1px}
+.meter.ping .rx{animation:ping .6s ease-out}
+@keyframes ping{0%{opacity:1;transform:scale(1.7)}100%{opacity:.35;transform:scale(1)}}
+.stage:fullscreen{border-radius:0;max-width:none;width:100vw;height:100vh;aspect-ratio:auto}
+.stage:fullscreen .meters{width:clamp(230px,17vw,320px)}
+.hint{max-width:1240px;margin:12px auto 0;color:var(--mute);font-size:14px;overflow-wrap:anywhere}
+.setup{position:fixed;inset:0;background:rgba(5,6,8,.74);display:grid;place-items:center;padding:16px;z-index:10;overflow:auto}
+.setup[hidden]{display:none}
+.card{background:var(--panel);border:1px solid #262b33;border-radius:16px;padding:22px;width:min(580px,100%);display:grid;gap:14px}
+.card h2{margin:0;font:700 32px/1.05 'Barlow Condensed',sans-serif}
+.card p.lead{margin:-6px 0 0;color:var(--mute);font-size:14px}
+label{display:grid;gap:6px;font-size:14px;color:var(--mute)}
+input[type=text],input[type=url]{font:16px Inter,sans-serif;min-height:44px;padding:0 12px;border-radius:10px;border:1px solid #2f353e;background:var(--bg);color:var(--ink);width:100%}
+.row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:12px}
+fieldset{border:0;padding:0;margin:0;display:grid;gap:8px}
+legend{font-size:14px;color:var(--mute);margin-bottom:6px;padding:0}
+.opt{display:flex;gap:10px;align-items:flex-start;color:var(--ink);font-size:15px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;cursor:pointer}
+.opt input{margin:3px 0 0;accent-color:var(--pulse);width:18px;height:18px;flex:none}
+.opt small{display:block;color:var(--mute);font-size:13px}
+.opt:has(input:checked){border-color:var(--pulse)}
+.msg{margin:0;color:var(--warn);font-size:14px;min-height:1.2em}
+.formActions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#22262d;border:1px solid var(--line);color:var(--ink);padding:12px 16px;border-radius:10px;width:max-content;max-width:min(92vw,560px);z-index:20;font-size:14px}
+.toast[hidden]{display:none}
+@media (max-width:700px){
+  .stage{aspect-ratio:auto;overflow:visible;background:none;border-radius:0}
+  .video{position:relative;aspect-ratio:16/9;border-radius:12px;overflow:hidden}
+  .meters{position:static;width:auto;flex-direction:row;flex-wrap:wrap;margin-top:12px}
+  .meter,.empty{flex:1 1 150px}
+  .row{grid-template-columns:1fr}
+}
+@media (prefers-reduced-motion:reduce){.meter.live .heart,.meter.ping .rx{animation:none}}
+</style>
+</head>
+<body>
+<header class="bar">
+  <div class="brand"><span class="live">AO VIVO</span><h1>Pulso ao vivo</h1></div>
+  <div class="meta"><span id="roomLabel">Sala —</span><span id="netDot" class="dot"></span><span id="netLabel">desconectado</span></div>
+  <div class="actions">
+    <button type="button" id="btnInvite">Convidar</button>
+    <button type="button" id="btnFull">Tela cheia</button>
+    <button type="button" id="btnSetup">Configurar</button>
+  </div>
+</header>
+
+<main>
+  <section id="stage" class="stage" aria-label="Aula ao vivo">
+    <div class="video">
+      <iframe id="yt" title="Vídeo ao vivo" hidden allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
+      <div id="noVideo" class="novideo">Cole um link do YouTube em Configurar.</div>
+    </div>
+    <div id="meters" class="meters">
+      <div id="empty" class="empty">Esperando batimentos…</div>
+    </div>
+  </section>
+  <p id="hint" class="hint">O vídeo começa sem som. Clique nele para ativar o áudio.</p>
+</main>
+
+<div id="setup" class="setup" hidden>
+  <form id="setupForm" class="card" novalidate>
+    <h2>Entrar na aula</h2>
+    <p class="lead">Cada pessoa abre esta página no próprio computador, com a mesma URL e a mesma sala.</p>
+    <label>URL do Firebase Realtime Database
+      <input id="fDb" type="url" inputmode="url" autocomplete="off" placeholder="https://seu-projeto-default-rtdb.firebaseio.com">
+    </label>
+    <div class="row">
+      <label>Sala<input id="fRoom" type="text" autocomplete="off" value="sala1"></label>
+      <label>Seu nome<input id="fName" type="text" autocomplete="nickname" placeholder="Ex.: Ana"></label>
+    </div>
+    <fieldset>
+      <legend>De onde vem o seu batimento?</legend>
+      <label class="opt"><input type="radio" name="src" value="watch" checked><span>Apple Watch<small>O app do relógio envia sozinho. Aqui você só assiste.</small></span></label>
+      <label class="opt"><input type="radio" name="src" value="ble"><span>Cinta ou relógio Bluetooth<small>Só no Chrome. Ele pede para escolher o medidor ao entrar.</small></span></label>
+      <label class="opt"><input type="radio" name="src" value="sim"><span>Simulador<small>Batimento de mentira, para testar sem relógio.</small></span></label>
+    </fieldset>
+    <label>Vídeo ao vivo (link do YouTube)
+      <input id="fVideo" type="url" inputmode="url" autocomplete="off" placeholder="https://www.youtube.com/watch?v=…">
+    </label>
+    <p id="formMsg" class="msg" role="status"></p>
+    <div class="formActions">
+      <button type="button" id="btnCancel">Cancelar</button>
+      <button type="submit" class="primary">Entrar</button>
+    </div>
+  </form>
+</div>
+
+<div id="toast" class="toast" role="status" hidden></div>
+
+<script>
+{
+  const $ = s => document.querySelector(s);
+  const DEFAULT_VIDEO = 'jfKfPfyJRdk';   // uma live 24/7 de música; troque em Configurar
+  const STALE_MS = 10000;                // sem dado por 10 s = "sem sinal"
+  const GONE_MS = 120000;                // some da tela depois de 2 min
+  const HISTORY = 60;                    // 60 pontos = último minuto
+  const SOURCE_LABEL = {ble: 'Bluetooth', sim: 'Simulador'};
+
+  const store = {
+    get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  };
+
+  const slug = s => (s || '').normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'pessoa';
+  const normDb = u => {
+    u = (u || '').trim().replace(/\/+$/, '');
+    if (u && !/^https:\/\//i.test(u)) u = 'https://' + u.replace(/^https?:\/\//i, '');
+    return u;
+  };
+  const videoId = s => {
+    s = (s || '').trim();
+    if (/^[\w-]{11}$/.test(s)) return s;
+    const m = s.match(/(?:[?&]v=|youtu\.be\/|\/live\/|\/embed\/|\/shorts\/)([\w-]{11})/);
+    return m ? m[1] : '';
+  };
+
+  const q = new URLSearchParams(location.search);
+  const cfg = {
+    db: normDb(q.get('db') || store.get('pulso.db') || ''),
+    room: slug(q.get('sala') || store.get('pulso.room') || 'sala1'),
+    name: store.get('pulso.name') || '',
+    src: store.get('pulso.src') || 'watch',
+    video: q.get('v') || store.get('pulso.video') || DEFAULT_VIDEO
+  };
+  const save = () => {
+    store.set('pulso.db', cfg.db); store.set('pulso.room', cfg.room);
+    store.set('pulso.name', cfg.name); store.set('pulso.src', cfg.src); store.set('pulso.video', cfg.video);
+  };
+  const personPath = id => `${cfg.db}/salas/${cfg.room}/pessoas/${id}.json`;
+
+  // ---------- estado ----------
+  const people = {};   // id -> {nome, bpm, kcal, fonte, seen, hist[]}
+  const cards = {};
+  const mine = {id: '', bpm: 0, kcal: null, inFlight: false};
+  let es = null, writer = null, simTimer = null, bleDevice = null;
+
+  function toast(text) {
+    const t = $('#toast');
+    t.textContent = text; t.hidden = false;
+    clearTimeout(toast.timer); toast.timer = setTimeout(() => { t.hidden = true; }, 4000);
+  }
+  function setNet(state, label) {
+    $('#netDot').className = 'dot ' + state;
+    $('#netLabel').textContent = label;
+  }
+
+  // ---------- dados que chegam do Firebase ----------
+  function upsert(id, d, seen, merge) {
+    if (!d || typeof d !== 'object') return;
+    const p = people[id] || (people[id] = {hist: [], seen: 0});
+    if (!merge) { delete p.nome; delete p.bpm; delete p.kcal; delete p.fonte; }
+    for (const k of ['nome', 'bpm', 'kcal', 'fonte']) if (k in d) p[k] = d[k];
+    p.seen = seen;
+  }
+  // Aplica um evento "put"/"patch" do Firebase e devolve os ids que mudaram.
+  function applyPath(path, data, merge) {
+    const parts = String(path || '/').split('/').filter(Boolean);
+    const now = Date.now();
+    if (parts.length === 0) {
+      // carga inicial: usa o horário do servidor para não mostrar dado velho como "agora"
+      if (!merge) for (const id in people) if (!data || !(id in data)) delete people[id];
+      if (!data) return [];
+      for (const id in data) upsert(id, data[id], merge ? now : Number(data[id]?.ts) || 0, merge);
+      return merge ? Object.keys(data) : [];
+    }
+    const id = parts[0];
+    if (parts.length === 1) {
+      if (data === null) { delete people[id]; return []; }
+      upsert(id, data, now, merge);
+    } else {
+      upsert(id, {[parts[1]]: data}, now, true);
+    }
+    return [id];
+  }
+
+  function connect() {
+    if (es) { es.close(); es = null; }
+    for (const id in people) delete people[id];
+    if (!cfg.db) { setNet('off', 'sem servidor (modo local)'); return; }
+    setNet('wait', 'conectando…');
+    es = new EventSource(`${cfg.db}/salas/${cfg.room}/pessoas.json`);
+    es.onopen = () => setNet('on', 'conectado');
+    es.onerror = () => setNet('wait', 'reconectando…');
+    const handle = merge => ev => {
+      let msg; try { msg = JSON.parse(ev.data); } catch (e) { return; }
+      if (!msg) return;
+      const changed = applyPath(msg.path, msg.data, merge);
+      render(); changed.forEach(ping);
+    };
+    es.addEventListener('put', handle(false));
+    es.addEventListener('patch', handle(true));
+    es.addEventListener('cancel', () => {
+      setNet('off', 'sem permissão: confira as regras do banco');
+      es.close(); es = null;
+    });
+  }
+
+  // ---------- meu batimento (simulador ou Bluetooth) ----------
+  async function sendMine() {
+    if (!mine.bpm) return;
+    const body = {nome: cfg.name, bpm: Math.round(mine.bpm), fonte: SOURCE_LABEL[cfg.src] || cfg.src};
+    if (mine.kcal != null) body.kcal = Math.round(mine.kcal);
+    if (!cfg.db) { applyPath('/' + mine.id, body, false); render(); ping(mine.id); return; }
+    if (mine.inFlight) return;
+    mine.inFlight = true;
+    try {
+      const r = await fetch(personPath(mine.id), {method: 'PUT', body: JSON.stringify({...body, ts: {'.sv': 'timestamp'}})});
+      if (!r.ok) setNet('off', r.status === 401 ? 'sem permissão para gravar' : `erro ao enviar (${r.status})`);
+    } catch (e) {
+      setNet('wait', 'sem internet?');
+    } finally {
+      mine.inFlight = false;
+    }
+  }
+  function startSim() {
+    let bpm = 72 + Math.random() * 8, t = Math.random() * 100, kcal = 0;
+    simTimer = setInterval(() => {
+      t += 1;
+      const target = 125 + 30 * Math.sin(t / 20) + 10 * Math.sin(t / 7);
+      bpm += (target - bpm) * 0.15 + (Math.random() - 0.5) * 3;
+      kcal += Math.max(0, bpm - 60) * 0.002;
+      mine.bpm = bpm; mine.kcal = kcal;
+    }, 1000);
+  }
+  async function connectBle() {
+    if (!navigator.bluetooth) throw new Error('Este navegador não tem Bluetooth. Use o Chrome no computador ou no Android.');
+    const device = await navigator.bluetooth.requestDevice({filters: [{services: ['heart_rate']}]});
+    device.addEventListener('gattserverdisconnected', () => { mine.bpm = 0; toast('O medidor Bluetooth desconectou.'); });
+    const server = await device.gatt.connect();
+    const service = await server.getPrimaryService('heart_rate');
+    const ch = await service.getCharacteristic('heart_rate_measurement');
+    ch.addEventListener('characteristicvaluechanged', e => {
+      const v = e.target.value, flags = v.getUint8(0);
+      mine.bpm = (flags & 1) ? v.getUint16(1, true) : v.getUint8(1);
+    });
+    await ch.startNotifications();
+    bleDevice = device;
+  }
+  function removeMine(keepalive) {
+    if (!cfg.db || !mine.id || cfg.src === 'watch') return;
+    fetch(personPath(mine.id), {method: 'DELETE', keepalive: !!keepalive}).catch(() => {});
+  }
+  function stopSources() {
+    removeMine(false);
+    clearInterval(simTimer); simTimer = null;
+    clearInterval(writer); writer = null;
+    if (bleDevice?.gatt?.connected) bleDevice.gatt.disconnect();
+    bleDevice = null;
+    Object.assign(mine, {id: '', bpm: 0, kcal: null});
+  }
+  function startWriter() {
+    if (cfg.src === 'watch') return;
+    mine.id = slug(cfg.name);
+    writer = setInterval(sendMine, 1000);
+  }
+
+  // ---------- tela ----------
+  const HEART = 'M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z';
+  function card(id) {
+    if (cards[id]) return cards[id];
+    const el = document.createElement('article');
+    el.className = 'meter'; el.dataset.id = id;
+    el.innerHTML = `<div class="who"><span class="name"></span><span class="src"></span></div>
+      <div class="read"><svg class="heart" viewBox="0 0 24 24" aria-hidden="true"><path d="${HEART}"/></svg>
+      <span class="bpm">--</span><span class="unit">bpm</span></div>
+      <svg class="spark" viewBox="0 0 120 32" preserveAspectRatio="none" aria-hidden="true"><path/></svg>
+      <div class="foot"><span class="kcal"></span><span><i class="rx"></i><span class="age"></span></span></div>`;
+    return (cards[id] = el);
+  }
+  function ping(id) {
+    const el = cards[id]; if (!el) return;
+    el.classList.remove('ping'); void el.offsetWidth; el.classList.add('ping');
+  }
+  function sparkPath(hist) {
+    const vals = hist.filter(v => v != null);
+    if (vals.length < 2) return '';
+    let lo = Math.min(...vals) - 4, hi = Math.max(...vals) + 4;
+    if (hi - lo < 24) { const mid = (hi + lo) / 2; lo = mid - 12; hi = mid + 12; }
+    const step = 120 / (HISTORY - 1), off = HISTORY - hist.length;
+    let d = '', pen = false;
+    hist.forEach((v, i) => {
+      if (v == null) { pen = false; return; }
+      const x = ((off + i) * step).toFixed(1), y = (30 - (v - lo) / (hi - lo) * 28).toFixed(1);
+      d += (pen ? 'L' : 'M') + x + ' ' + y; pen = true;
+    });
+    return d;
+  }
+  function ageText(ms) {
+    if (ms < 2000) return 'agora';
+    if (ms < STALE_MS) return `há ${Math.round(ms / 1000)} s`;
+    return 'sem sinal';
+  }
+  function render() {
+    const now = Date.now(), box = $('#meters');
+    const ids = Object.keys(people).filter(id => now - people[id].seen < GONE_MS)
+      .sort((a, b) => String(people[a].nome || a).localeCompare(String(people[b].nome || b), 'pt-BR'));
+    for (const id in cards) if (!ids.includes(id)) { cards[id].remove(); delete cards[id]; }
+    const empty = $('#empty');
+    empty.hidden = ids.length > 0;
+    if (!ids.length) {
+      empty.textContent = cfg.db
+        ? 'Esperando batimentos… Comece o treino no relógio ou escolha o simulador.'
+        : 'Modo local: configure o Firebase para ver outras pessoas.';
+    }
+    const order = [...box.querySelectorAll('.meter')].map(e => e.dataset.id).join('|');
+    ids.forEach(id => card(id));
+    if (order !== ids.join('|')) ids.forEach(id => box.appendChild(cards[id]));
+    ids.forEach(id => {
+      const p = people[id], el = cards[id], age = now - p.seen, stale = age >= STALE_MS;
+      const bpm = Number(p.bpm) || 0, live = bpm > 0 && !stale;
+      el.classList.toggle('stale', stale);
+      el.classList.toggle('live', live);
+      el.querySelector('.name').textContent = p.nome || id;
+      el.querySelector('.src').textContent = p.fonte || '';
+      el.querySelector('.bpm').textContent = live ? Math.round(bpm) : '--';
+      const dur = live ? (60 / bpm).toFixed(3) + 's' : '1s';
+      if (el.style.getPropertyValue('--d') !== dur) el.style.setProperty('--d', dur);
+      el.querySelector('.kcal').textContent = p.kcal != null && p.kcal !== '' ? `${Math.round(Number(p.kcal))} kcal` : '';
+      el.querySelector('.age').textContent = ageText(age);
+      el.querySelector('.spark path').setAttribute('d', sparkPath(p.hist));
+    });
+  }
+  // a cada 1 s: guarda um ponto do gráfico e atualiza "agora / há X s"
+  setInterval(() => {
+    const now = Date.now();
+    for (const id in people) {
+      const p = people[id], fresh = now - p.seen < STALE_MS && Number(p.bpm) > 0;
+      p.hist.push(fresh ? Number(p.bpm) : null);
+      if (p.hist.length > HISTORY) p.hist.shift();
+    }
+    render();
+  }, 1000);
+
+  function setVideo() {
+    const id = videoId(cfg.video), f = $('#yt');
+    if (!id) { f.hidden = true; $('#noVideo').hidden = false; return; }
+    if (f.dataset.vid !== id) {
+      f.src = `https://www.youtube.com/embed/${id}?autoplay=1&mute=1&playsinline=1&rel=0`;
+      f.dataset.vid = id;
+    }
+    f.hidden = false; $('#noVideo').hidden = true;
+  }
+  function applyConfig() {
+    $('#roomLabel').textContent = 'Sala ' + cfg.room;
+    setVideo(); connect(); startWriter(); render();
+  }
+
+  // ---------- configuração ----------
+  function openSetup() {
+    $('#fDb').value = cfg.db; $('#fRoom').value = cfg.room; $('#fName').value = cfg.name;
+    $('#fVideo').value = cfg.video === DEFAULT_VIDEO ? '' : cfg.video;
+    const radio = document.querySelector(`input[name=src][value="${cfg.src}"]`);
+    if (radio) radio.checked = true;
+    $('#formMsg').textContent = '';
+    $('#setup').hidden = false;
+    $(cfg.db ? '#fName' : '#fDb').focus();
+  }
+  const closeSetup = () => { $('#setup').hidden = true; };
+
+  $('#setupForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const msg = t => { $('#formMsg').textContent = t; };
+    const db = normDb($('#fDb').value), name = $('#fName').value.trim();
+    const src = document.querySelector('input[name=src]:checked').value;
+    if (db && !/(firebaseio\.com|firebasedatabase\.app)$/i.test(db)) return msg('Essa URL não parece de um Realtime Database do Firebase.');
+    if (src !== 'watch' && !name) return msg('Digite seu nome para aparecer no medidor.');
+    stopSources();
+    Object.assign(cfg, {db, name, src, room: slug($('#fRoom').value), video: $('#fVideo').value.trim() || DEFAULT_VIDEO});
+    save();
+    if (src === 'ble') {
+      try { await connectBle(); }
+      catch (err) { return msg(err?.name === 'NotFoundError' ? 'Nenhum medidor escolhido.' : (err?.message || 'Não consegui conectar ao medidor.')); }
+    }
+    if (src === 'sim') startSim();
+    closeSetup(); applyConfig();
+  });
+  $('#btnCancel').addEventListener('click', closeSetup);
+  $('#btnSetup').addEventListener('click', openSetup);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#setup').hidden) closeSetup(); });
+
+  $('#btnInvite').addEventListener('click', async () => {
+    const u = new URL(location.origin + location.pathname);
+    if (cfg.db) u.searchParams.set('db', cfg.db);
+    u.searchParams.set('sala', cfg.room);
+    const vid = videoId(cfg.video); if (vid) u.searchParams.set('v', vid);
+    try { await navigator.clipboard.writeText(u.toString()); toast('Link copiado. Mande para a outra pessoa.'); }
+    catch (err) { $('#hint').textContent = 'Link de convite: ' + u; toast('Copie o link de convite abaixo do vídeo.'); }
+  });
+  $('#btnFull').addEventListener('click', () => {
+    const st = $('#stage');
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    else if (st.requestFullscreen) st.requestFullscreen().catch(() => toast('O navegador não deixou abrir em tela cheia.'));
+  });
+  window.addEventListener('pagehide', () => removeMine(true));
+
+  // ---------- início ----------
+  applyConfig();
+  if (!cfg.db || cfg.src === 'ble' || (cfg.src === 'sim' && !cfg.name)) openSetup();
+  else if (cfg.src === 'sim') startSim();   // o envio já começou em applyConfig()
+}
+</script>
+</body>
+</html>
